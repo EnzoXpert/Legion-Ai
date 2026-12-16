@@ -1,13 +1,12 @@
 """
 Unified AI Engine - Consolidates LLM client, reasoning, and orchestration logic.
-Supports OpenAI, Mistral, LocalAI, and other LLM backends.
+Model calls require an explicitly supplied responder.
 """
 
-import os
 from typing import Optional, Dict, Any, List
 import json
 import logging
-import time
+
 
 logger = logging.getLogger(__name__)
 
@@ -48,65 +47,27 @@ class AIEngine:
             Reasoning output / plan
         """
         enhanced_prompt = self._build_prompt(prompt, context)
-        # Stub: In production, call actual LLM API
-        logger.info(f"Reasoning with {self.provider}/{self.model}")
-        return enhanced_prompt[:320]  # Summarize for now
+        responder = self.config.get("responder")
+        if not callable(responder):
+            raise RuntimeError("No model responder configured")
+        reply = responder(provider=self.provider, model=self.model,
+                          prompt=enhanced_prompt, temperature=temperature)
+        if not isinstance(reply, str) or not reply.strip():
+            raise RuntimeError("Model returned no text")
+        return reply
 
     def select_tools(self, task: str, available_tools: List[Dict[str, Any]]) -> List[str]:
-        """
-        Analyze task and select relevant tools from available set.
-        
-        Args:
-            task: Task description
-            available_tools: List of tool definitions with schemas
-            
-        Returns:
-            List of selected tool names
-        """
-        logger.info(f"Selecting tools for task: {task[:50]}...")
-        # Stub: LLM-powered tool selection
-        return [t["name"] for t in available_tools[:2]]
+        """Do not guess tool names without a configured selector."""
+        return []
 
     def execute_with_tools(self, task: str, tools_config: List[Dict], execution_sandbox: str = "simulated") -> Dict[str, Any]:
-        """
-        Execute task with selected tools in specified sandbox.
-        
-        Args:
-            task: Task to execute
-            tools_config: Configuration of tools to use
-            execution_sandbox: 'simulated', 'sandboxed', or 'direct'
-            
-        Returns:
-            Execution result with status and output
-        """
-        start_time = time.time()
-        selected = self.select_tools(task, tools_config)
-        
-        # Record LLM request metrics
-        try:
-            from legion_core_claw.monitoring import metrics
-            metrics.record_llm_request(self.provider, self.model)
-        except ImportError:
-            pass  # Monitoring not available
-        
-        result = {
+        """Report the absence of execution without emitting success metrics."""
+        return {
             "task": task,
-            "selected_tools": selected,
+            "selected_tools": [],
             "sandbox": execution_sandbox,
-            "status": "executed"
+            "status": "simulated" if execution_sandbox == "simulated" else "not_implemented",
         }
-        
-        duration = time.time() - start_time
-        
-        # Record tool execution metrics
-        try:
-            from legion_core_claw.monitoring import metrics
-            for tool_name in selected:
-                metrics.record_tool_execution(tool_name, "success", duration / len(selected))
-        except ImportError:
-            pass  # Monitoring not available
-        
-        return result
 
     def _build_prompt(self, prompt: str, context: Optional[Dict] = None) -> str:
         """Build enhanced prompt with context."""
