@@ -69,10 +69,10 @@ class Agent:
             result = {
                 "task_id": task.task_id,
                 "agent_id": self.agent_id,
-                "status": "completed",
-                "result": f"Task {task.task_id} executed by {self.role}"
+                "status": "simulated",
+                "result": None
             }
-            task.  = "completed"
+            task.status = "simulated"
             task.result = result
         except Exception as e:
             task.status = "error"
@@ -193,7 +193,7 @@ class AgentOrchestrator:
         # Record metrics
         try:
             from legion_core_claw.monitoring import metrics
-            status = "completed" if task.status == "completed" else "error"
+            status = task.status
             metrics.record_task_completed(agent.role, status, duration)
         except ImportError:
             pass  # Monitoring not available
